@@ -31,10 +31,10 @@
     if ("get".equals(action)) {
         String cfg = "{}";
         try { cfg = new String(Files.readAllBytes(Paths.get(settingsPath)), "UTF-8"); } catch(Exception e) {}
-        // info(KB 통계)는 kb_server 의존이라 실패해도 설정 로드는 막지 않는다.
+        // info(KB 통계): kb_server 상주 시에만 조회. CLI 폴백은 6초+ 대기를 유발하므로 생략.
         String info = "{}";
         try {
-            String r = runKb(new String[]{"info"});
+            String r = runKbHttp(new String[]{"info"});   // HTTP 전용 — 실패 시 빈 값
             if (r != null && r.trim().startsWith("{")) info = r.trim();
         } catch(Exception e) {}
         out.print("{\"ok\":true,\"settings\":" + cfg + ",\"info\":" + info + "}");

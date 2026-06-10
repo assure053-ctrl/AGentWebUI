@@ -33,8 +33,15 @@ def _load_cache_threshold() -> float:
 CACHE_THRESHOLD = _load_cache_threshold()
 
 
+_LAST_RESULT = None
+_CAPTURE = False
+
 def out(obj):
-    print(json.dumps(obj, ensure_ascii=False))
+    # 상주 서버(kb_server)에서 in-process 호출 시에는 출력 대신 결과만 보관한다.
+    global _LAST_RESULT
+    _LAST_RESULT = obj
+    if not _CAPTURE:
+        print(json.dumps(obj, ensure_ascii=False))
 
 
 # ─── DB 테이블 ────────────────────────────────────────────────────────────────
@@ -241,6 +248,47 @@ def cmd_context(user_id: str, query: str):
          "related_count": len(related)})
 
 
+# ─── 캐시 오인 방지: 의미 대조어 가드 ────────────────────────────────────────
+# 임베딩 모델은 "전/후" 같은 반대말을 거의 같은 문장으로 본다(유사도 0.98+).
+# 유사도가 높아도 아래 대조 그룹에서 두 질문이 서로 반대편 단어를 쓰면
+# '다른 질문'으로 간주해 캐시 미스 처리한다.
+# 실패 모드 = 캐시 미스(재생성)뿐이라 오답을 만들지 않는 안전 설계.
+_ANTONYM_PAIRS = [
+    ({"전", "이전", "사전", "before", "pre"}, {"후", "이후", "사후", "after", "post"}),
+    ({"추가", "생성", "설치", "등록", "add", "create", "install"},
+     {"삭제", "제거", "해제", "remove", "delete", "uninstall"}),
+    ({"시작", "개시", "start", "begin"}, {"종료", "중지", "정지", "stop", "end"}),
+    ({"활성화", "켜기", "enable", "on"}, {"비활성화", "끄기", "disable", "off"}),
+    ({"증가", "상승", "확대", "increase"}, {"감소", "하락", "축소", "decrease"}),
+    ({"최소", "minimum", "min"}, {"최대", "maximum", "max"}),
+    ({"업그레이드", "upgrade"}, {"다운그레이드", "downgrade"}),
+    ({"열기", "open"}, {"닫기", "close"}),
+    ({"오름차순", "asc"}, {"내림차순", "desc"}),
+]
+
+
+def _meaning_conflict(q1: str, q2: str) -> bool:
+    """두 질문이 대조 그룹에서 서로 반대편 단어를 쓰면 True(=다른 질문)."""
+    a, b = q1.lower(), q2.lower()
+
+    def has(words, s):
+        return any(w in s for w in words)
+
+    for side_a, side_b in _ANTONYM_PAIRS:
+        # "활성화" ⊂ "비활성화" 처럼 한쪽이 다른쪽의 부분문자열일 수 있으므로,
+        # side_a 존재 여부는 side_b 단어를 제거한 문자열에서 판정한다.
+        a_clean, b_clean = a, b
+        for w in side_b:
+            a_clean = a_clean.replace(w, " ")
+            b_clean = b_clean.replace(w, " ")
+        a1, b1 = has(side_a, a_clean), has(side_b, a)
+        a2, b2 = has(side_a, b_clean), has(side_b, b)
+        # q1은 A쪽이고 q2는 B쪽 (또는 그 반대) → 의미가 뒤집힘
+        if (a1 and b2 and not b1 and not a2) or (b1 and a2 and not a1 and not b2):
+            return True
+    return False
+
+
 # ─── cache-check: 유사 질문 캐시 조회 ────────────────────────────────────────
 
 def cmd_cache_check(user_id: str, question: str):
@@ -258,7 +306,8 @@ def cmd_cache_check(user_id: str, question: str):
         """, (q_vec, user_id, q_vec))
         row = cur.fetchone()
 
-    if row and row[3] >= CACHE_THRESHOLD:
+    # 유사도 통과 + 대조어 충돌 없음 → 히트
+    if row and row[3] >= CACHE_THRESHOLD and not _meaning_conflict(question, row[1]):
         # 히트 카운트 증가
         with conn.cursor() as cur:
             cur.execute("UPDATE qa_cache SET hit_count = hit_count + 1 WHERE id = %s", (row[0],))
@@ -268,8 +317,11 @@ def cmd_cache_check(user_id: str, question: str):
              "score": round(row[3], 4), "question": row[1]})
     else:
         conn.close()
+        # 가드로 막혔는지 표시 (디버깅용)
+        blocked = bool(row and row[3] >= CACHE_THRESHOLD)
         out({"ok": True, "hit": False,
-             "score": round(row[3], 4) if row else 0})
+             "score": round(row[3], 4) if row else 0,
+             "guard_blocked": blocked})
 
 
 # ─── cache-save: Q&A 캐시 저장 ───────────────────────────────────────────────
@@ -304,8 +356,7 @@ def cmd_cache_save(user_id: str, question: str, answer: str):
 
 # ─── 진입점 ───────────────────────────────────────────────────────────────────
 
-def main():
-    args = sys.argv[1:]
+def _dispatch(args):
     if not args:
         out({"ok": False, "error": "no command"})
         return
@@ -328,6 +379,26 @@ def main():
             out({"ok": False, "error": "unknown command: " + cmd})
     except Exception as e:
         out({"ok": False, "error": str(e)})
+
+
+def handle(args):
+    """상주 서버(kb_server)에서 in-process 로 호출하는 진입점. dict 를 반환한다.
+    이미 로딩된 smart_embed 모델을 그대로 재사용하므로 모델 재로딩이 없다."""
+    global _CAPTURE, _LAST_RESULT
+    prev = _CAPTURE
+    _CAPTURE = True
+    _LAST_RESULT = None
+    try:
+        _dispatch([str(a) for a in args])
+        return _LAST_RESULT if _LAST_RESULT is not None else {"ok": False, "error": "no result"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        _CAPTURE = prev
+
+
+def main():
+    _dispatch(sys.argv[1:])
 
 
 if __name__ == "__main__":

@@ -72,9 +72,18 @@
     }
 
     // 우선 상주 서버 → 실패 시 CLI 폴백
+    // search/info 는 CLI 폴백 금지 (임베딩+리랭커 로딩에 40초+ 소요 → UI 블로킹)
+    static final java.util.Set<String> NO_CLI_FALLBACK = new java.util.HashSet<>(
+        java.util.Arrays.asList("search", "info")
+    );
     String runKb(String[] cmd) throws Exception {
         String r = runKbHttp(cmd);
         if (r != null) return r;
+        String cmdName = (cmd != null && cmd.length > 0) ? cmd[0] : "";
+        if (NO_CLI_FALLBACK.contains(cmdName)) {
+            // kb_server 없이 검색 불가 → 빈 결과 즉시 반환
+            return "{\"ok\":true,\"context\":\"\",\"hits\":0,\"sources\":[],\"sources_meta\":[],\"warn\":\"kb_server offline\"}";
+        }
         return runKbCli(cmd);
     }
 %>

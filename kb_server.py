@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import smart_embed as se
 import hybrid_retriever as hr
 import kb_api
+import memory_api
 
 # 서버 모드에서는 cmd 함수가 stdout 으로 결과를 찍지 않게 한다 (로그 소음 방지)
 kb_api.PRINT_OUTPUT = False
@@ -36,9 +37,17 @@ kb_api.PRINT_OUTPUT = False
 PORT = int(os.getenv("KB_SERVER_PORT", "8078"))
 
 
+# 메모리 기능 명령은 memory_api 로 라우팅한다 (동일 프로세스의 상주 모델 재사용).
+_MEMORY_CMDS = {"context", "cache-check", "cache-save", "update", "init"}
+
+
 def _run(args):
-    """kb_api 명령을 인-프로세스로 실행하고 결과 dict 반환."""
+    """KB/메모리 명령을 인-프로세스로 실행하고 결과 dict 반환.
+    메모리 명령(context/cache-check 등)은 memory_api 로 넘겨
+    kb_server 가 이미 로딩해둔 KURE-v1 모델을 그대로 재사용한다."""
     try:
+        if args and args[0] in _MEMORY_CMDS:
+            return memory_api.handle(list(args))
         result = kb_api.dispatch(list(args))
         if result is None:
             result = {"ok": False, "error": "no result"}

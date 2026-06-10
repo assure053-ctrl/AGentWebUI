@@ -1,7 +1,50 @@
 <%@ page contentType="application/json;charset=UTF-8" language="java" %>
 <%@ page import="java.io.*,java.util.*" %>
 <%!
-    String runMemory(String[] cmd) throws Exception {
+    static final String MEM_KB_SERVER = "http://127.0.0.1:8078/";
+
+    String memJsonEsc(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+    }
+
+    // 우선 상주 서버(kb_server 8078)에 위임 → 이미 로딩된 KURE-v1 모델 재사용(빠름).
+    // 서버 미기동/오류면 null 반환 → CLI 폴백.
+    String runMemoryHttp(String[] cmd) {
+        try {
+            StringBuilder body = new StringBuilder("{\"args\":[");
+            for (int i = 0; i < cmd.length; i++) {
+                if (i > 0) body.append(",");
+                body.append("\"").append(memJsonEsc(cmd[i])).append("\"");
+            }
+            body.append("]}");
+
+            java.net.URL url = new java.net.URL(MEM_KB_SERVER);
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            c.setDoOutput(true);
+            c.setConnectTimeout(1000);   // 미기동이면 빠르게 폴백
+            c.setReadTimeout(120000);
+            try (java.io.OutputStream os = c.getOutputStream()) {
+                os.write(body.toString().getBytes("UTF-8"));
+            }
+            int code = c.getResponseCode();
+            java.io.InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192]; int n;
+            while (is != null && (n = is.read(buf)) != -1) bo.write(buf, 0, n);
+            String resp = new String(bo.toByteArray(), "UTF-8").trim();
+            if (resp.startsWith("{")) return resp;
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // CLI 폴백: 상주 서버가 없을 때만 python 을 새로 띄운다 (모델 재로딩 → 느림).
+    String runMemoryCli(String[] cmd) throws Exception {
         java.util.List<String> full = new java.util.ArrayList<String>();
         full.add("/home/cngone1/embed2/venv/bin/python");
         full.add("/home/cngone1/embed2/memory_api.py");
@@ -22,6 +65,12 @@
             if (ln.startsWith("{")) return ln;
         }
         return "{\"ok\":false,\"error\":\"no json output\"}";
+    }
+
+    String runMemory(String[] cmd) throws Exception {
+        String r = runMemoryHttp(cmd);
+        if (r != null) return r;
+        return runMemoryCli(cmd);
     }
 %>
 <%

@@ -425,6 +425,8 @@ class MultiCollectionDenseRetriever(BaseRetriever):
         for c in self.collections:
             try:
                 for doc, dist in get_store(c).similarity_search_with_score(query, k=self.k):
+                    if "collection_name" not in doc.metadata:
+                        doc.metadata["collection_name"] = c
                     scored.append((dist, doc))
             except Exception:
                 continue
@@ -467,6 +469,9 @@ def hybrid_search(names, query: str,
         collections = [n.strip() for n in names.split(",") if n.strip()]
     else:
         collections = [str(n).strip() for n in names if str(n).strip()]
+    # "*" 또는 빈 리스트면 전체 KB 검색
+    if collections == ["*"] or not collections:
+        collections = [c["name"] for c in list_collections() if c["name"] != "_schema_init_"]
     if not collections or not (query or "").strip():
         return []
 

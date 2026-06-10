@@ -134,12 +134,18 @@
         });
     }
 
+    var ZIP_EXTS = ['.zip', '.gz', '.tar', '.7z', '.rar', '.bz2', '.xz'];
     async function handleFiles(files) {
         if (!kbName || !files || files.length === 0) return;
         var box = document.getElementById('uploading');
         var txt = document.getElementById('uploadingText');
         box.classList.add('show');
         for (var i = 0; i < files.length; i++) {
+            var lname = files[i].name.toLowerCase();
+            if (ZIP_EXTS.some(function(ext){ return lname.endsWith(ext); })) {
+                alert('압축 파일(' + files[i].name + ')은 지식기반에 추가할 수 없습니다.\n파일 내용을 직접 업로드해 주세요.');
+                continue;
+            }
             txt.textContent = '"' + files[i].name + '" 임베딩 중... (' + (i+1) + '/' + files.length + ')';
             var fd = new FormData();
             fd.append('name', kbName);

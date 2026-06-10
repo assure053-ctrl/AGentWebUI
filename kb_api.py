@@ -269,6 +269,91 @@ def _read_image(path) -> str:
     )
 
 
+def _read_hwp(path):
+    """HWP5 파일 텍스트 추출.
+    ① pyhwp(hwp5) BodyText 파싱
+    ② LibreOffice headless 변환
+    ③ OLE PrvText (미리보기) 폴백 — 내용이 잘릴 수 있으나 핵심 텍스트 포함
+    """
+    import tempfile, zlib, re as _re
+
+    # ① pyhwp subprocess
+    try:
+        r = subprocess.run(
+            [sys.executable, "-m", "hwp5.hwp5txt", str(path)],
+            capture_output=True, timeout=30
+        )
+        if r.returncode == 0 and len(r.stdout) > 100:
+            return r.stdout.decode("utf-8", errors="replace")
+    except Exception:
+        pass
+
+    # ② LibreOffice
+    with tempfile.TemporaryDirectory() as tmpdir:
+        try:
+            r = subprocess.run(
+                ["libreoffice", "--headless", "--convert-to", "txt:Text",
+                 "--outdir", tmpdir, str(path)],
+                capture_output=True, text=True, timeout=60
+            )
+            txt_files = list(Path(tmpdir).glob("*.txt"))
+            if txt_files:
+                for enc in ("utf-8", "utf-8-sig", "cp949", "euc-kr", "latin-1"):
+                    try:
+                        t = txt_files[0].read_text(encoding=enc)
+                        if len(t) > 50:
+                            return t
+                    except UnicodeDecodeError:
+                        continue
+        except Exception:
+            pass
+
+    # ③ OLE PrvText 폴백 (HWP5 한정)
+    try:
+        import olefile
+        ole = olefile.OleFileIO(str(path))
+        if ole.exists("PrvText"):
+            raw = ole.openstream("PrvText").read()
+            text = raw.decode("utf-16-le", errors="replace").strip()
+            if len(text) > 50:
+                return text
+        # BodyText/Section0 zlib 압축 해제 후 UTF-16LE 텍스트 블록 추출
+        if ole.exists(["BodyText", "Section0"]):
+            data = zlib.decompress(ole.openstream(["BodyText", "Section0"]).read(), -15)
+            parts = []
+            i = 0
+            while i < len(data) - 1:
+                # 태그 레코드 헤더 파싱 (HWP5 바이너리)
+                header = int.from_bytes(data[i:i+4], "little")
+                tag_id = header & 0x3FF
+                level  = (header >> 10) & 0x3FF
+                size   = (header >> 20) & 0xFFF
+                if size == 0xFFF:
+                    size = int.from_bytes(data[i+4:i+8], "little")
+                    i += 8
+                else:
+                    i += 4
+                # HWPTAG_PARA_TEXT = 66
+                if tag_id == 66 and size > 0 and i + size <= len(data):
+                    chunk = data[i:i+size]
+                    j = 0
+                    while j + 1 < len(chunk):
+                        ch = int.from_bytes(chunk[j:j+2], "little")
+                        if ch == 0:
+                            parts.append("\n")
+                        elif 0x20 <= ch <= 0xD7FF or 0xE000 <= ch <= 0xFFFD:
+                            parts.append(chr(ch))
+                        j += 2
+                i += size
+            text = "".join(parts).strip()
+            if len(text) > 50:
+                return text
+    except Exception:
+        pass
+
+    return "[HWP 텍스트 추출 실패]"
+
+
 def _extract_text(path):
     """smart_embed 가 제대로 못 읽는 형식을 텍스트로 변환. 그 외 None."""
     ext = path.suffix.lower()
@@ -280,6 +365,8 @@ def _extract_text(path):
         return _read_docx(path)
     if ext == ".pptx":
         return _read_pptx(path)
+    if ext in (".hwp", ".hwpx"):
+        return _read_hwp(path)
     if ext in IMAGE_EXTS:
         return _read_image(path)
     return None
@@ -360,9 +447,11 @@ def cmd_search(names, query, top_k=None, raw=False):
         src  = d.metadata.get("source", "")
         chap = d.metadata.get("chapter", "")
         art  = d.metadata.get("article", "")
+        kb   = d.metadata.get("collection_name", "") or d.metadata.get("kb", "")
         header = (("[" + chap + "] ") if chap else "") + (art or "")
         seen.append({
             "source":  src,
+            "kb":      kb,
             "header":  header.strip(),
             "score":   round(float(d.metadata.get("relevance_score") or 0), 4),
             "content": d.page_content,
@@ -374,7 +463,18 @@ def cmd_search(names, query, top_k=None, raw=False):
         for c in seen
     )
     sources = list(dict.fromkeys(c["source"] for c in seen if c.get("source")))
-    out({"ok": True, "context": context, "hits": len(seen), "sources": sources})
+    # sources_meta: [{file, kb}] — 파일 다운로드 URL 생성용
+    seen_keys = set()
+    sources_meta = []
+    for c in seen:
+        src = c.get("source", "")
+        kb  = c.get("kb", "")
+        key = (src, kb)
+        if src and key not in seen_keys:
+            seen_keys.add(key)
+            sources_meta.append({"file": src, "kb": kb})
+    out({"ok": True, "context": context, "hits": len(seen), "sources": sources,
+         "sources_meta": sources_meta})
 
 
 def cmd_delete_file(name, source):

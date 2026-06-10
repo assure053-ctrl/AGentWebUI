@@ -25,6 +25,13 @@
         String json = "[]";
         if (presetsFile.exists()) {
             json = new String(Files.readAllBytes(presetsFile.toPath()), "UTF-8").trim();
+        } else {
+            // 신규 유저: admin 프리셋을 기본으로 복사
+            File adminFile = new File(dataDir, "admin.json");
+            if (adminFile.exists()) {
+                json = new String(Files.readAllBytes(adminFile.toPath()), "UTF-8").trim();
+                Files.write(presetsFile.toPath(), json.getBytes("UTF-8"));
+            }
         }
         out.print("{\"ok\":true,\"presets\":" + json + "}");
         return;

@@ -343,8 +343,28 @@ def smart_chunk(text: str) -> List[Dict]:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  ④ 파일 처리 (txt / xlsx / csv 지원)
+#  ④ 파일 처리 (txt / xlsx / csv / docx 지원)
 # ═══════════════════════════════════════════════════════════════════════════════
+
+def _read_docx(file_path: str) -> str:
+    """python-docx로 Word 문서(.docx) 텍스트 추출"""
+    try:
+        from docx import Document
+        doc = Document(file_path)
+        parts = []
+        for para in doc.paragraphs:
+            if para.text.strip():
+                parts.append(para.text)
+        # 표 내용도 추출
+        for table in doc.tables:
+            for row in table.rows:
+                row_text = "\t".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                if row_text:
+                    parts.append(row_text)
+        return "\n".join(parts)
+    except Exception as e:
+        return f"[docx 파싱 오류: {e}]"
+
 
 def _read_xlsx(file_path: str) -> str:
     """
@@ -646,6 +666,11 @@ def process_file(file_path: str, verbose: bool = True,
         toc_removed = False
         if verbose:
             print(f"  ✓ Excel 파일 변환  ({len(text)}자)")
+    elif ext == ".docx":
+        text = _read_docx(file_path)
+        toc_removed = False
+        if verbose:
+            print(f"  ✓ Word 문서 변환  ({len(text)}자)")
     elif ext == ".csv":
         text = _read_csv(file_path)
         toc_removed = False
@@ -1347,7 +1372,7 @@ def cmd_index(paths: List[str], collection: str = "", pptx_vision: bool = True):
     for p in paths:
         path = Path(p)
         if path.is_dir():
-            for ext in ("*.txt", "*.md", "*.pptx", "*.ppt"):
+            for ext in ("*.txt", "*.md", "*.pptx", "*.ppt", "*.docx"):
                 files.extend(path.glob(ext))
         elif path.is_file():
             files.append(path)
@@ -1949,7 +1974,7 @@ def cmd_register(paths: List[str], kb_id: str, pptx_vision: bool = True):
     for p in paths:
         path = Path(p)
         if path.is_dir():
-            for ext_pat in ("*.txt", "*.md", "*.xlsx", "*.csv", "*.pptx", "*.ppt"):
+            for ext_pat in ("*.txt", "*.md", "*.xlsx", "*.csv", "*.pptx", "*.ppt", "*.docx"):
                 files.extend(sorted(path.glob(ext_pat)))
         elif path.is_file():
             files.append(path)

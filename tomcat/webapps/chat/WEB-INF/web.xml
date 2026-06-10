@@ -202,6 +202,16 @@
         <url-pattern>/api/skb/add</url-pattern>
     </servlet-mapping>
 
+    <!-- API: 지식기반 파일 다운로드 -->
+    <servlet>
+        <servlet-name>KbFileDownload</servlet-name>
+        <jsp-file>/WEB-INF/views/api/kb-file-download.jsp</jsp-file>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>KbFileDownload</servlet-name>
+        <url-pattern>/api/kb/file</url-pattern>
+    </servlet-mapping>
+
     <!-- API: 설정 (임베딩 모델 저장/재색인) -->
     <servlet>
         <servlet-name>SettingsApi</servlet-name>
@@ -250,6 +260,16 @@
     <servlet-mapping>
         <servlet-name>ApiChat</servlet-name>
         <url-pattern>/api/chat</url-pattern>
+    </servlet-mapping>
+
+    <!-- API: 대화 기억 · 캐시 (memory) -->
+    <servlet>
+        <servlet-name>ApiMemory</servlet-name>
+        <jsp-file>/WEB-INF/views/api/memory.jsp</jsp-file>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>ApiMemory</servlet-name>
+        <url-pattern>/api/memory</url-pattern>
     </servlet-mapping>
 
 

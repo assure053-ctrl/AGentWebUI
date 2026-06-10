@@ -64,6 +64,7 @@
         .kb-origin-body { font-size: 13px; color: #3a3a3a; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
         .source-bar { font-size: 11px; color: #999; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
         .source-chip { background: #f5f5f5; border: 1px solid #e8e8e8; border-radius: 4px; padding: 1px 7px; color: #888; font-size: 11px; }
+        a.source-chip:hover { background: #e8f0fe; border-color: #aac4f5; color: #3b6fcf; }
         .suggest-area { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #f0f0f0; padding-top: 8px; }
         .suggest-label { font-size: 11px; color: #aaa; margin-bottom: 2px; }
         .suggest-btn { text-align: left; background: #fafafa; border: 1px solid #ebebeb; border-radius: 8px; padding: 6px 12px; font-size: 13px; color: #555; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
@@ -169,9 +170,15 @@
     var pendingAttachments = [];        // {name, content}
     var ATTACH_MAX_CHARS = 100000;      // 파일당 최대 글자수 (프롬프트 과대 방지)
 
+    var ZIP_EXTS = ['.zip', '.gz', '.tar', '.7z', '.rar', '.bz2', '.xz'];
     function handleFileSelect(files) {
         if (!files || !files.length) return;
         Array.prototype.forEach.call(files, function(file) {
+            var lname = file.name.toLowerCase();
+            if (ZIP_EXTS.some(function(ext){ return lname.endsWith(ext); })) {
+                alert('압축 파일(' + file.name + ')은 첨부할 수 없습니다.\n파일 내용을 직접 텍스트로 첨부해 주세요.');
+                return;
+            }
             var reader = new FileReader();
             reader.onload = function(e) {
                 var content = String(e.target.result || '');
@@ -244,23 +251,6 @@
         } catch(e) { return ''; }
     }
 
-    async function cacheCheck(question) {
-        try {
-            var res = await fetch('/chat/api/memory?action=cache-check&userId='
-                + encodeURIComponent(SESSION_USER_ID)
-                + '&question=' + encodeURIComponent(question), { cache: 'no-store' });
-            var data = await res.json();
-            return (data.ok && data.hit) ? data : null;
-        } catch(e) { return null; }
-    }
-
-    function cacheSave(question, answer) {
-        fetch('/chat/api/memory?action=cache-save&userId=' + encodeURIComponent(SESSION_USER_ID), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'cache-save', question: question, answer: answer })
-        }).catch(function(){});
-    }
 
     function memoryUpdate(messages) {
         if (!messages || messages.length < 2) return;
@@ -347,15 +337,19 @@
 
     // 완성된 AI 메시지 렌더 (복원용 + 스트리밍 후 재렌더 공용)
     function renderAiMessage(msgOrText) {
-        var text, kb, srcs;
+        var text, kb, srcs, srcsMeta, inferTime;
         if (typeof msgOrText === 'object' && msgOrText !== null) {
-            text = msgOrText.content || '';
-            kb   = msgOrText.kbContent || '';
-            srcs = msgOrText.sources   || [];
+            text     = msgOrText.content     || '';
+            kb       = msgOrText.kbContent   || '';
+            srcs     = msgOrText.sources     || [];
+            srcsMeta = msgOrText.sourcesMeta || [];
+            inferTime = msgOrText.inferTime  || '';
         } else {
             text = msgOrText || '';
             kb   = '';
             srcs = [];
+            srcsMeta = [];
+            inferTime = '';
         }
         var area = document.getElementById('messages');
         var row = document.createElement('div');
@@ -393,21 +387,16 @@
         bub.style.wordBreak = 'break-word';
         bub.textContent = parsed.displayText;
         wrap.appendChild(bub);
+        // 관리자: 추론 측정 시간 복원 (리로드/채팅 재방문 후에도 표시)
+        if (IS_ADMIN && inferTime) {
+            var timeDiv = document.createElement('div');
+            timeDiv.className = 'infer-time';
+            timeDiv.textContent = '⏱ ' + inferTime + 's';
+            wrap.appendChild(timeDiv);
+        }
         // 출처
         if (srcs && srcs.length > 0) {
-            var srcBar = document.createElement('div');
-            srcBar.className = 'source-bar';
-            var srcLabel = document.createElement('span');
-            srcLabel.style.cssText = 'color:#bbb;margin-right:2px;';
-            srcLabel.textContent = '출처:';
-            srcBar.appendChild(srcLabel);
-            srcs.forEach(function(s) {
-                var chip = document.createElement('span');
-                chip.className = 'source-chip';
-                chip.textContent = s;
-                srcBar.appendChild(chip);
-            });
-            wrap.appendChild(srcBar);
+            wrap.appendChild(buildSourceBar(srcs, srcsMeta));
         }
         // 추천질문 버튼
         renderSuggestBox(wrap, parsed.suggests);
@@ -525,6 +514,36 @@
         map[currentModelKey()] = webSearchOn;
         localStorage.setItem('webSearchByModel', JSON.stringify(map));
         updateWebSearchBtn();
+    }
+
+    // ── 출처 바 생성 (파일명 클릭 → 원본 파일 열기) ──────────────
+    function buildSourceBar(srcs, srcsMeta) {
+        var bar = document.createElement('div');
+        bar.className = 'source-bar';
+        var lbl = document.createElement('span');
+        lbl.style.cssText = 'color:#bbb;margin-right:2px;';
+        lbl.textContent = '출처:';
+        bar.appendChild(lbl);
+        srcs.forEach(function(s) {
+            // srcsMeta에서 이 파일의 kb 이름 찾기
+            var meta = (srcsMeta || []).find(function(m){ return m.file === s; });
+            if (meta && meta.kb) {
+                var a = document.createElement('a');
+                a.className = 'source-chip';
+                a.textContent = s;
+                a.href = '/chat/api/kb/file?kb=' + encodeURIComponent(meta.kb) + '&file=' + encodeURIComponent(s);
+                a.target = '_blank';
+                a.title = '파일 열기: ' + s;
+                a.style.cssText = 'cursor:pointer;text-decoration:none;';
+                bar.appendChild(a);
+            } else {
+                var chip = document.createElement('span');
+                chip.className = 'source-chip';
+                chip.textContent = s;
+                bar.appendChild(chip);
+            }
+        });
+        return bar;
     }
 
     // ── 추천질문 파싱/렌더 (스트리밍·캐시 양쪽에서 공용) ──────────
@@ -667,46 +686,12 @@
     }
 
     // AI 스트리밍 응답을 처리하는 핵심 함수 (sendMessage와 재개 모두에서 사용)
-    async function callAI(userText, skipCache) {
+    async function callAI(userText) {
         isStreaming = true;
         var _aiStartTime = Date.now();
         toggleSend();
         try {
 
-        // ── 1) 캐시 체크 ──────────────────────────────────────────
-        if (!skipCache) {
-            var cached = await cacheCheck(userText);
-            if (cached) {
-                // 캐시 히트: 즉시 표시
-                var area = document.getElementById('messages');
-                var row = document.createElement('div');
-                row.className = 'message-row';
-                var av = document.createElement('div');
-                av.className = 'avatar ai'; av.textContent = 'AI';
-                var wrap = document.createElement('div');
-                wrap.className = 'bubble-wrap';
-                var nm = document.createElement('div');
-                nm.className = 'bubble-name';
-                nm.textContent = (activePreset ? activePreset.name : (selectedModel || 'AI'))
-                    + ' · 🗂 캐시';
-                var bub = document.createElement('div');
-                bub.className = 'bubble ai';
-                bub.style.whiteSpace = 'pre-wrap';
-                bub.style.wordBreak = 'break-word';
-                // 캐시 답변도 추천질문을 파싱해 본문에서 분리하고 버튼으로 렌더
-                var cparsed = parseSuggests(cached.answer || '');
-                bub.textContent = cparsed.displayText;
-                wrap.appendChild(nm); wrap.appendChild(bub);
-                renderSuggestBox(wrap, cparsed.suggests);
-                row.appendChild(av); row.appendChild(wrap);
-                area.appendChild(row);
-                scrollBottom();
-                chatHistory.push({ role: 'assistant', content: cached.answer });
-                isStreaming = false; toggleSend();
-                persistChat();
-                return;
-            }
-        }
 
         var area = document.getElementById('messages');
         var aiRow = document.createElement('div');
@@ -734,36 +719,24 @@
 
         // ── 2) 병렬로 메모리 + 지식기반(UI표시용+모델주입용) + 웹검색 ──
         var ragSources = [];
+        var ragSourcesMeta = [];  // [{file, kb}] 파일 다운로드용
         var ragDisplayContext = '';   // 📄 원문 박스 표시용 (top=2, 필터 적용)
         var ragModelContext   = '';   // 모델 시스템 프롬프트 주입용 (top=10, raw)
 
         var [memContext, ragPair, webContext] = await Promise.all([
             memoryGetContext(userText),
             (async function() {
-                if (activePreset && activePreset.knowledge && activePreset.knowledge.length > 0) {
-                    var kbName = encodeURIComponent(activePreset.knowledge.join(','));
-                    var kbQuery = encodeURIComponent(userText);
-                    try {
-                        // 표시용: top=2, 필터 적용(점수/갭/정확일치) → 화면에 1~2개 깔끔하게
-                        // 모델용: top=10, raw(순수 코사인 유사도, 필터 없음) → 풍부한 컨텍스트
-                        var [dres, mres] = await Promise.all([
-                            fetch('/chat/api/skb?action=search&name=' + kbName + '&query=' + kbQuery + '&top=2'),
-                            fetch('/chat/api/skb?action=search&name=' + kbName + '&query=' + kbQuery + '&top=5&raw=1')
-                        ]);
-                        var [ddata, mdata] = await Promise.all([dres.json(), mres.json()]);
-                        // 출처: 실제 모델이 사용한 context(top=10) 기준으로 표시 (답변-출처 일치)
-                        if (mdata.ok && mdata.sources) ragSources = mdata.sources;
-                        else if (ddata.ok && ddata.sources) ragSources = ddata.sources;
-                        var displayCtx = (ddata.ok && ddata.context) ? ddata.context : '';
-                        var modelCtx   = (mdata.ok && mdata.context) ? mdata.context : '';
-                        // 표시용 필터가 전부 탈락시켰으면 모델용 1위 청크를 표시로 폴백
-                        if (!displayCtx && modelCtx) {
-                            displayCtx = modelCtx.split('\n\n')[0] || '';
-                        }
-                        return { display: displayCtx, model: modelCtx };
-                    } catch(e) { return { display: '', model: '' }; }
-                }
-                return { display: '', model: '' };
+                var kbQuery = encodeURIComponent(userText);
+                try {
+                    // name 생략 → 서버에서 전체 KB 자동 검색
+                    var mres = await fetch('/chat/api/skb?action=search&query=' + kbQuery + '&top=5&raw=1');
+                    var mdata = await mres.json();
+                    if (mdata.ok && mdata.sources) ragSources = mdata.sources;
+                    if (mdata.ok && mdata.sources_meta) ragSourcesMeta = mdata.sources_meta;
+                    var modelCtx = (mdata.ok && mdata.context) ? mdata.context : '';
+                    var displayCtx = modelCtx ? (modelCtx.split('\n\n')[0] || '') : '';
+                    return { display: displayCtx, model: modelCtx };
+                } catch(e) { return { display: '', model: '' }; }
             })(),
             (async function() {
                 if (!webSearchOn) return '';
@@ -896,7 +869,7 @@
                             textDiv.textContent = fullText;
                             scrollBottom();
                         }
-                        if (json.done) chatHistory.push({ role: 'assistant', content: fullText, kbContent: ragDisplayContext, sources: ragSources });
+                        if (json.done) chatHistory.push({ role: 'assistant', content: fullText, kbContent: ragDisplayContext, sources: ragSources, sourcesMeta: ragSourcesMeta });
                     } catch(e) {}
                 }
             }
@@ -936,8 +909,15 @@
         // 응답을 대화 기록에 반영 (done 플래그 누락 대비)
         var lastMsg = chatHistory[chatHistory.length - 1];
         if (fullText && (!lastMsg || lastMsg.role !== 'assistant')) {
-            chatHistory.push({ role: 'assistant', content: fullText, kbContent: ragDisplayContext, sources: ragSources });
+            chatHistory.push({ role: 'assistant', content: fullText, kbContent: ragDisplayContext, sources: ragSources, sourcesMeta: ragSourcesMeta });
         }
+
+        // 관리자 추론 측정 시간: 마지막 assistant 메시지에 저장 → 리로드/채팅 재방문 후에도 유지
+        var _inferElapsed = ((Date.now() - _aiStartTime) / 1000).toFixed(2);
+        for (var _li = chatHistory.length - 1; _li >= 0; _li--) {
+            if (chatHistory[_li].role === 'assistant') { chatHistory[_li].inferTime = _inferElapsed; break; }
+        }
+
         persistChat();
 
         // ── 추천질문 블록 파싱 & 본문에서 제거 (공용 함수) ──────────
@@ -953,38 +933,24 @@
 
         // ── 출처 + 추천질문 렌더링 ────────────────────────────────
         if (fullText && wrap) {
-            // 관리자: 추론 소요 시간 표시
+            // 관리자: 추론 소요 시간 표시 (위에서 메시지에 저장한 값 재사용)
             if (IS_ADMIN) {
-                var elapsed = ((Date.now() - _aiStartTime) / 1000).toFixed(2);
                 var timeDiv = document.createElement('div');
                 timeDiv.className = 'infer-time';
-                timeDiv.textContent = '⏱ ' + elapsed + 's';
+                timeDiv.textContent = '⏱ ' + _inferElapsed + 's';
                 wrap.appendChild(timeDiv);
             }
             // 출처 표시
             if (ragSources && ragSources.length > 0) {
-                var srcBar = document.createElement('div');
-                srcBar.className = 'source-bar';
-                var srcLabel = document.createElement('span');
-                srcLabel.style.cssText = 'color:#bbb;margin-right:2px;';
-                srcLabel.textContent = '출처:';
-                srcBar.appendChild(srcLabel);
-                ragSources.forEach(function(s) {
-                    var chip = document.createElement('span');
-                    chip.className = 'source-chip';
-                    chip.textContent = s;
-                    srcBar.appendChild(chip);
-                });
-                wrap.appendChild(srcBar);
+                wrap.appendChild(buildSourceBar(ragSources, ragSourcesMeta));
             }
             // 추천질문 버튼 렌더링 (공용 함수)
             renderSuggestBox(wrap, suggests);
         }
 
-        // ── 4) 백그라운드: 캐시 저장 + 메모리 업데이트 ──────────
+        // ── 4) 백그라운드: 메모리 업데이트 ──────────────────────
         if (fullText) {
-            cacheSave(userText, fullText);
-            memoryUpdate(chatHistory.slice(-10)); // 최근 10개 메시지로 요약
+            memoryUpdate(chatHistory.slice(-10));
         }
         } finally {
             // 정상/return/예외 어떤 경로로 끝나도 입력 잠금을 반드시 해제
@@ -1076,7 +1042,9 @@
     }
 
     async function init() {
-        await Promise.all([loadPresetsFromServer(), loadRagTemplate()]);
+        // loadRagTemplate(settings API)이 느릴 수 있으므로 presets + models는 독립 실행
+        var ragPromise = loadRagTemplate();   // 백그라운드 — 늦게 오면 첫 전송 전에 완료됨
+        await loadPresetsFromServer();
         await loadModels();
 
         var params = new URLSearchParams(location.search);
