@@ -116,13 +116,18 @@
     <div class="input-section">
         <div class="input-wrap">
             <div class="input-box">
+                <!-- 첨부파일 칩 영역 -->
+                <div id="attachChips" style="display:none;flex-wrap:wrap;gap:6px;padding:8px 4px 4px;"></div>
+                <input type="file" id="fileInput" multiple style="display:none;"
+                       accept=".txt,.md,.csv,.json,.log,.xml,.html,.htm,.js,.ts,.py,.java,.c,.cpp,.h,.css,.yml,.yaml,.ini,.sh,.sql,.tsv"
+                       onchange="handleFileSelect(this.files)"/>
                 <textarea class="input-textarea" id="msgInput"
                     placeholder="Agent WebUI에게 메시지 보내기"
                     onInput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,200)+'px';toggleSend()"
                     onKeyDown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}"></textarea>
                 <div class="input-actions">
                     <div class="input-left-actions">
-                        <button class="action-btn" title="파일 첨부">
+                        <button class="action-btn" title="파일 첨부 (텍스트 파일)" onclick="document.getElementById('fileInput').click()">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                         </button>
                         <button class="action-btn" title="음성 입력">
@@ -159,6 +164,55 @@
     var currentChatId = '';          // 현재 대화 id
     var SESSION_USER_ID = '<%= _chatUserId %>';  // 서버 세션에서 주입
     var IS_ADMIN = <%= _isAdmin %>;
+
+    // ── 파일 첨부 ──────────────────────────────────────────────
+    var pendingAttachments = [];        // {name, content}
+    var ATTACH_MAX_CHARS = 100000;      // 파일당 최대 글자수 (프롬프트 과대 방지)
+
+    function handleFileSelect(files) {
+        if (!files || !files.length) return;
+        Array.prototype.forEach.call(files, function(file) {
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var content = String(e.target.result || '');
+                var truncated = false;
+                if (content.length > ATTACH_MAX_CHARS) {
+                    content = content.slice(0, ATTACH_MAX_CHARS);
+                    truncated = true;
+                }
+                pendingAttachments.push({ name: file.name, content: content, truncated: truncated });
+                renderAttachChips();
+                toggleSend();
+            };
+            reader.onerror = function() {
+                alert('파일을 읽을 수 없습니다: ' + file.name);
+            };
+            reader.readAsText(file);
+        });
+        // 같은 파일 다시 선택 가능하도록 초기화
+        document.getElementById('fileInput').value = '';
+    }
+
+    function renderAttachChips() {
+        var box = document.getElementById('attachChips');
+        if (!pendingAttachments.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+        box.style.display = 'flex';
+        box.innerHTML = '';
+        pendingAttachments.forEach(function(att, idx) {
+            var chip = document.createElement('div');
+            chip.style.cssText = 'display:flex;align-items:center;gap:6px;background:#eef2ff;border:1px solid #c7d2fe;'
+                + 'border-radius:8px;padding:4px 8px;font-size:12px;color:#3730a3;max-width:240px;';
+            var label = document.createElement('span');
+            label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+            label.textContent = '📎 ' + att.name + (att.truncated ? ' (일부)' : '');
+            var rm = document.createElement('span');
+            rm.textContent = '×';
+            rm.style.cssText = 'cursor:pointer;font-weight:700;flex-shrink:0;';
+            rm.onclick = function() { pendingAttachments.splice(idx, 1); renderAttachChips(); toggleSend(); };
+            chip.appendChild(label); chip.appendChild(rm);
+            box.appendChild(chip);
+        });
+    }
 
     // 기본 모델 저장/로드 (localStorage)
     var DEFAULT_MODEL_KEY = 'defaultModel';
@@ -599,7 +653,9 @@
             // 대기 중: 전송 버튼으로 복원
             btn.innerHTML = SEND_ICON;
             btn.style.background = '';
-            btn.disabled = !document.getElementById('msgInput').value.trim();
+            // 텍스트가 있거나 첨부파일이 있으면 전송 가능
+            btn.disabled = !document.getElementById('msgInput').value.trim()
+                           && pendingAttachments.length === 0;
             btn.onclick = function(){ sendMessage(); };
         }
     }
@@ -942,20 +998,42 @@
     async function sendMessage(forceText) {
         var input = document.getElementById('msgInput');
         var text = (typeof forceText === 'string' ? forceText : input.value).trim();
-        if (!text || isStreaming || !selectedModel) return;
+        var atts = pendingAttachments.slice();
+        // 텍스트도 첨부도 없으면 무시
+        if ((!text && atts.length === 0) || isStreaming || !selectedModel) return;
 
         if (!currentChatId) currentChatId = 'c' + Date.now();
         // 환영 메시지 제거 (첫 메시지 시)
         if (chatHistory.length === 0) document.getElementById('messages').innerHTML = '';
 
-        addMessage(text, 'user');
-        chatHistory.push({ role: 'user', content: text });
+        // 화면 표시용: 타이핑한 텍스트 + 첨부 파일명
+        var displayText = text;
+        if (atts.length) {
+            var names = atts.map(function(a){ return '📎 ' + a.name; }).join('\n');
+            displayText = text ? (text + '\n' + names) : names;
+        }
+        // 모델 주입용: 텍스트 + 첨부 파일 내용 (chatHistory 에 저장되어 모델이 참조)
+        var modelText = text;
+        if (atts.length) {
+            var attBlock = atts.map(function(a){
+                return '[첨부파일: ' + a.name + ']\n```\n' + a.content + '\n```';
+            }).join('\n\n');
+            modelText = text ? (text + '\n\n' + attBlock) : attBlock;
+        }
+
+        addMessage(displayText, 'user');
+        chatHistory.push({ role: 'user', content: modelText });
         persistChat();
         input.value = '';
         input.style.height = 'auto';
+        // 첨부 비우기
+        pendingAttachments = [];
+        renderAttachChips();
         toggleSend();
 
-        await callAI(text);
+        // 검색/캐시/메모리 쿼리는 타이핑한 텍스트만 사용 (파일 내용 제외).
+        // 텍스트가 없으면 첫 첨부 파일명을 쿼리로 사용.
+        await callAI(text || (atts.length ? atts[0].name : ''));
     }
 
     function addMessage(text, role) {
