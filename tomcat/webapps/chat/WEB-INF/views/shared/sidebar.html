@@ -1,0 +1,171 @@
+<aside class="sidebar" id="sidebar">
+    <!-- 헤더: 로고 + 토글 -->
+    <div class="sb-header">
+        <a href="/chat/home" class="sb-logo">
+            <div class="sb-logo-img">W</div>
+            <span class="sb-logo-text">Open WebUI</span>
+        </a>
+        <button class="icon-btn" onclick="location.href='/chat/chat'" title="새 채팅">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14M5 12h14"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- 새 채팅 버튼 -->
+    <button class="new-chat-btn" onclick="location.href='/chat/chat'">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        새 채팅
+    </button>
+
+    <!-- 검색 -->
+    <div class="sb-search">
+        <div class="sb-search-wrap">
+            <svg class="sb-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+            </svg>
+            <input class="sb-search-input" id="searchInput" type="text" placeholder="검색..."
+                onInput="filterHistory(this.value)"/>
+        </div>
+    </div>
+
+    <!-- 내비게이션 -->
+    <div class="sb-nav">
+        <!-- 홈 -->
+        <a href="/chat/home" class="nav-item" id="navHome">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+            홈
+        </a>
+
+        <!-- 워크스페이스 -->
+        <button class="nav-expand" id="workspaceBtn" onclick="toggleWorkspace()">
+            <div class="nav-expand-left">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="3" width="20" height="14" rx="2"/>
+                    <path d="M8 21h8M12 17v4"/>
+                </svg>
+                <span>워크스페이스</span>
+            </div>
+            <svg class="nav-expand-arrow" id="workspaceArrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="m9 18 6-6-6-6"/>
+            </svg>
+        </button>
+        <div class="nav-sub" id="workspaceSub">
+            <a href="/chat/workspace/models" class="nav-sub-item" id="navModels">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" x2="12" y1="22.08" y2="12"/>
+                </svg>
+                모델
+            </a>
+            <a href="/chat/workspace/knowledge" class="nav-sub-item" id="navKnowledge">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+                지식기반
+            </a>
+        </div>
+
+        <!-- 탐색 -->
+        <a href="#" class="nav-item" id="navExplore">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+            </svg>
+            탐색
+        </a>
+    </div>
+
+    <div class="sb-divider"></div>
+
+    <!-- 채팅 히스토리 -->
+    <div class="sb-history" id="historyList">
+        <div class="sb-section-label">오늘</div>
+        <div class="history-item active" id="currentChatItem">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#bbb;">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span class="history-item-text">새 채팅</span>
+        </div>
+        <div class="sb-section-label" style="margin-top:6px;">어제</div>
+        <div class="history-item">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#bbb;">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span class="history-item-text">이전 대화 예시 1</span>
+        </div>
+        <div class="history-item">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#bbb;">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span class="history-item-text">이전 대화 예시 2</span>
+        </div>
+    </div>
+
+    <!-- 하단 -->
+    <div class="sb-footer">
+        <button class="sb-footer-btn" onclick="location.href='/chat/settings'">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                <circle cx="12" cy="12" r="3"/>
+            </svg>
+            설정
+        </button>
+        <button class="sb-footer-btn">
+            <div class="user-avatar">U</div>
+            <div style="flex:1;text-align:left;">
+                <div style="font-size:13px;font-weight:500;color:#111;">사용자</div>
+                <div style="font-size:11px;color:#999;">user@example.com</div>
+            </div>
+        </button>
+    </div>
+</aside>
+
+<script>
+function initSidebar() {
+    // 현재 URL에 맞게 활성 메뉴 설정
+    var path = window.location.pathname;
+    document.querySelectorAll('.nav-item, .nav-sub-item').forEach(function(el) { el.classList.remove('active'); });
+
+    if (path === '/chat/home' || path === '/chat/') {
+        var n = document.getElementById('navHome');
+        if (n) n.classList.add('active');
+    } else if (path.includes('/workspace/models')) {
+        var n = document.getElementById('navModels');
+        if (n) n.classList.add('active');
+        openWorkspace();
+    } else if (path.includes('/workspace/knowledge')) {
+        var n = document.getElementById('navKnowledge');
+        if (n) n.classList.add('active');
+        openWorkspace();
+    } else if (path === '/chat/chat') {
+        var n = document.getElementById('currentChatItem');
+        if (n) n.classList.add('active');
+    }
+}
+
+function openWorkspace() {
+    document.getElementById('workspaceSub').classList.add('open');
+    document.getElementById('workspaceArrow').classList.add('open');
+}
+
+function toggleWorkspace() {
+    document.getElementById('workspaceSub').classList.toggle('open');
+    document.getElementById('workspaceArrow').classList.toggle('open');
+}
+
+function filterHistory(q) {
+    var items = document.querySelectorAll('#historyList .history-item');
+    items.forEach(function(item) {
+        var text = item.querySelector('.history-item-text');
+        if (!text) return;
+        item.style.display = (!q || text.textContent.toLowerCase().includes(q.toLowerCase())) ? '' : 'none';
+    });
+}
+</script>

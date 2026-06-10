@@ -1,0 +1,28 @@
+# 기본적으로 모든 것을 무시하고, 소스코드만 추적한다 (데이터/모델/세션/녹음/venv 등 제외)
+/*
+
+# 추적할 항목만 화이트리스트
+!/.gitignore
+!/.env.example
+!/README.md
+!/*.py
+!/*.sh
+!/*.md
+!/requirements.txt
+
+# ─── 웹앱(chat) 소스만 추적 (데이터/세션/비밀번호/로그/바이너리는 제외) ───
+!/tomcat/
+/tomcat/*
+!/tomcat/webapps/
+/tomcat/webapps/*
+!/tomcat/webapps/chat/
+/tomcat/webapps/chat/*
+!/tomcat/webapps/chat/WEB-INF/
+/tomcat/webapps/chat/WEB-INF/*
+!/tomcat/webapps/chat/WEB-INF/views/
+!/tomcat/webapps/chat/WEB-INF/src/
+!/tomcat/webapps/chat/WEB-INF/web.xml
+!/tomcat/webapps/chat/WEB-INF/router.jsp
+
+# 컴파일 산출물은 어디에 있든 제외
+*.class

@@ -1,0 +1,265 @@
+<%@ page pageEncoding="UTF-8" %>
+<div id="loadingToast"><span class="ld-spinner"></span>로딩 중...</div>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+<aside class="sidebar" id="sidebar">
+    <!-- 헤더: 로고 + 토글 -->
+    <div class="sb-header">
+        <a href="/chat/home" class="sb-logo">
+            <div class="sb-logo-img">A</div>
+            <span class="sb-logo-text">Agent WebUI</span>
+        </a>
+        <button class="icon-btn" onclick="typeof newChatKeepModel==='function'?newChatKeepModel():location.href='/chat/chat?new=1'" title="새 채팅">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14M5 12h14"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- 새 채팅 버튼 -->
+    <button class="new-chat-btn" onclick="typeof newChatKeepModel==='function'?newChatKeepModel():location.href='/chat/chat?new=1'">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        새 채팅
+    </button>
+
+    <!-- 검색 -->
+    <div class="sb-search">
+        <div class="sb-search-wrap">
+            <svg class="sb-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+            </svg>
+            <input class="sb-search-input" id="searchInput" type="text" placeholder="검색..."
+                onInput="filterHistory(this.value)"/>
+        </div>
+    </div>
+
+    <!-- 내비게이션 -->
+    <div class="sb-nav">
+        <!-- 홈 -->
+        <a href="/chat/home" class="nav-item" id="navHome">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+            홈
+        </a>
+
+        <!-- 워크스페이스 -->
+        <button class="nav-expand" id="workspaceBtn" onclick="toggleWorkspace()">
+            <div class="nav-expand-left">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="3" width="20" height="14" rx="2"/>
+                    <path d="M8 21h8M12 17v4"/>
+                </svg>
+                <span>워크스페이스</span>
+            </div>
+            <svg class="nav-expand-arrow" id="workspaceArrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="m9 18 6-6-6-6"/>
+            </svg>
+        </button>
+        <div class="nav-sub" id="workspaceSub">
+            <a href="/chat/workspace/models" class="nav-sub-item" id="navModels">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" x2="12" y1="22.08" y2="12"/>
+                </svg>
+                모델
+            </a>
+            <a href="/chat/workspace/knowledge" class="nav-sub-item" id="navKnowledge">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+                지식기반
+            </a>
+        </div>
+
+        <!-- 탐색 -->
+        <a href="#" class="nav-item" id="navExplore">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+            </svg>
+            탐색
+        </a>
+    </div>
+
+    <div class="sb-divider"></div>
+
+    <!-- 채팅 히스토리 (localStorage 'chats' 기반) -->
+    <div class="sb-history" id="historyList"></div>
+
+    <!-- 하단 -->
+    <div class="sb-footer">
+        <button class="sb-footer-btn" onclick="location.href='/chat/settings'">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                <circle cx="12" cy="12" r="3"/>
+            </svg>
+            설정
+        </button>
+        <%
+            HttpSession _sess = request.getSession(false);
+            String _uid   = (_sess != null && _sess.getAttribute("userId") != null)
+                            ? (String)_sess.getAttribute("userId") : "?";
+            String _disp  = (_sess != null && _sess.getAttribute("displayName") != null)
+                            ? (String)_sess.getAttribute("displayName") : _uid;
+            String _initials = _disp.substring(0, Math.min(1, _disp.length())).toUpperCase();
+        %>
+        <button class="sb-footer-btn" onclick="location.href='/chat/logout'" title="로그아웃">
+            <div class="user-avatar"><%= _initials %></div>
+            <div style="flex:1;text-align:left;overflow:hidden;">
+                <div style="font-size:13px;font-weight:500;color:#111;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><%= _disp %></div>
+                <div style="font-size:11px;color:#999;">로그아웃</div>
+            </div>
+        </button>
+    </div>
+</aside>
+
+<script>
+var _ldCount = 0;
+function showLoading() {
+    _ldCount++;
+    document.getElementById('loadingToast').classList.add('show');
+}
+function hideLoading() {
+    _ldCount = Math.max(0, _ldCount - 1);
+    if (_ldCount === 0) document.getElementById('loadingToast').classList.remove('show');
+}
+function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('open');
+    document.getElementById('sidebarOverlay').classList.toggle('open');
+}
+function closeSidebar() {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebarOverlay').classList.remove('open');
+}
+
+// .main 영역 최상단에 모바일 상단바 자동 삽입
+function injectMobileTopbar(title) {
+    var main = document.querySelector('.main');
+    if (!main || main.querySelector('.mobile-topbar')) return;
+    var bar = document.createElement('div');
+    bar.className = 'mobile-topbar';
+    bar.innerHTML =
+        '<button class="hamburger-btn" onclick="toggleSidebar()" aria-label="메뉴">' +
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>' +
+        '</button>' +
+        '<a class="mobile-title" href="/chat/home" style="text-decoration:none;color:inherit;">' + (title || 'Agent WebUI') + '</a>';
+    main.insertBefore(bar, main.firstChild);
+}
+
+// ===== 채팅 저장소 (서버 API) =====
+function escHtml(s) {
+    return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function chatIcon() {
+    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#bbb;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+}
+
+async function renderHistory() {
+    var list = document.getElementById('historyList');
+    if (!list) return;
+    var chats = [];
+    try {
+        var res = await fetch('/chat/api/chat-store?action=list&_=' + Date.now(), { cache: 'no-store' });
+        var data = await res.json();
+        chats = (data.chats || []).filter(function(c){ return c.messages && c.messages.length > 0; });
+    } catch(e) {}
+    chats.sort(function(a,b){ return (b.updated||0) - (a.updated||0); });
+
+    var activeId = (new URLSearchParams(location.search)).get('id') || '';
+
+    if (chats.length === 0) {
+        list.innerHTML = '<div style="font-size:12px;color:#ccc;padding:14px 10px;">대화 내역이 없습니다.</div>';
+        return;
+    }
+
+    var now = new Date();
+    function startOfDay(d){ return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(); }
+    var today = startOfDay(now);
+    var yesterday = today - 86400000;
+    var week = today - 6*86400000;
+    var groups = { '오늘':[], '어제':[], '지난 7일':[], '이전':[] };
+    chats.forEach(function(c){
+        var t = c.updated || 0;
+        if (t >= today) groups['오늘'].push(c);
+        else if (t >= yesterday) groups['어제'].push(c);
+        else if (t >= week) groups['지난 7일'].push(c);
+        else groups['이전'].push(c);
+    });
+
+    var html = '';
+    ['오늘','어제','지난 7일','이전'].forEach(function(label){
+        var arr = groups[label];
+        if (!arr.length) return;
+        html += '<div class="sb-section-label">' + label + '</div>';
+        arr.forEach(function(c){
+            var act = (c.id === activeId) ? ' active' : '';
+            html += '<div class="history-item' + act + '" onclick="location.href=\'/chat/chat?id=' + encodeURIComponent(c.id) + '\'">' +
+                chatIcon() +
+                '<span class="history-item-text">' + escHtml(c.title || '새 채팅') + '</span>' +
+                '<button class="hist-del" title="삭제" onclick="event.stopPropagation();deleteChat(\'' + c.id + '\')">' +
+                '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>' +
+                '</button>' +
+                '</div>';
+        });
+    });
+    list.innerHTML = html;
+}
+
+async function deleteChat(id) {
+    if (!confirm('이 대화를 삭제할까요?')) return;
+    try {
+        await fetch('/chat/api/chat-store?action=delete&chatId=' + encodeURIComponent(id),
+            { method: 'POST', cache: 'no-store' });
+    } catch(e) {}
+    if ((new URLSearchParams(location.search)).get('id') === id) {
+        if (typeof newChatKeepModel === 'function') newChatKeepModel();
+        else location.href = '/chat/chat?new=1';
+        return;
+    }
+    renderHistory();
+}
+
+function initSidebar() {
+    injectMobileTopbar(document.title.split(' - ')[0] || 'Agent WebUI');
+    renderHistory();
+    // 현재 URL에 맞게 활성 메뉴 설정
+    var path = window.location.pathname;
+    document.querySelectorAll('.nav-item, .nav-sub-item').forEach(function(el) { el.classList.remove('active'); });
+
+    if (path === '/chat/home' || path === '/chat/') {
+        var n = document.getElementById('navHome');
+        if (n) n.classList.add('active');
+    } else if (path.includes('/workspace/models')) {
+        var n = document.getElementById('navModels');
+        if (n) n.classList.add('active');
+        openWorkspace();
+    } else if (path.includes('/workspace/knowledge')) {
+        var n = document.getElementById('navKnowledge');
+        if (n) n.classList.add('active');
+        openWorkspace();
+    }
+}
+
+function openWorkspace() {
+    document.getElementById('workspaceSub').classList.add('open');
+    document.getElementById('workspaceArrow').classList.add('open');
+}
+
+function toggleWorkspace() {
+    document.getElementById('workspaceSub').classList.toggle('open');
+    document.getElementById('workspaceArrow').classList.toggle('open');
+}
+
+function filterHistory(q) {
+    var items = document.querySelectorAll('#historyList .history-item');
+    items.forEach(function(item) {
+        var text = item.querySelector('.history-item-text');
+        if (!text) return;
+        item.style.display = (!q || text.textContent.toLowerCase().includes(q.toLowerCase())) ? '' : 'none';
+    });
+}
+</script>

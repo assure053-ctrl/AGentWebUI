@@ -1,0 +1,80 @@
+<%@ page pageEncoding="UTF-8" %>
+<%!
+    static final String KB_SERVER = "http://127.0.0.1:8078/";
+
+    // 상주 HTTP 서비스(kb_server.py)에 명령을 전달한다.
+    // 모델이 메모리에 상주하므로 검색/추가가 빠르다. 실패 시 null 반환 → CLI 폴백.
+    String runKbHttp(String[] cmd) {
+        try {
+            StringBuilder body = new StringBuilder("{\"args\":[");
+            for (int i = 0; i < cmd.length; i++) {
+                if (i > 0) body.append(",");
+                body.append("\"").append(kbJsonEsc(cmd[i])).append("\"");
+            }
+            body.append("]}");
+
+            java.net.URL url = new java.net.URL(KB_SERVER);
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            c.setDoOutput(true);
+            c.setConnectTimeout(1000);   // 서버 미기동이면 빠르게 폴백
+            c.setReadTimeout(600000);    // 임베딩/추가는 오래 걸릴 수 있음
+            try (java.io.OutputStream os = c.getOutputStream()) {
+                os.write(body.toString().getBytes("UTF-8"));
+            }
+            int code = c.getResponseCode();
+            java.io.InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192]; int n;
+            while (is != null && (n = is.read(buf)) != -1) bo.write(buf, 0, n);
+            String resp = new String(bo.toByteArray(), "UTF-8").trim();
+            if (resp.startsWith("{")) return resp;
+            return null;
+        } catch (Exception e) {
+            return null;  // 서버 미기동/오류 → CLI 폴백
+        }
+    }
+
+    // 이름 충돌 방지: settings.jsp 등 일부 JSP 가 자체 jsonEsc 를 정의하므로 고유 이름 사용
+    String kbJsonEsc(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+    }
+
+    // CLI 폴백: 상주 서버가 없을 때만 python 을 새로 띄운다.
+    // (HF 오프라인 환경변수로 모델 로딩 시 네트워크 체크 제거)
+    String runKbCli(String[] cmd) throws Exception {
+        java.util.List<String> full = new java.util.ArrayList<String>();
+        full.add("/home/cngone1/embed2/venv/bin/python");
+        full.add("/home/cngone1/embed2/kb_api.py");
+        for (String a : cmd) full.add(a);
+        ProcessBuilder pb = new ProcessBuilder(full);
+        pb.directory(new java.io.File("/home/cngone1/embed2"));
+        pb.environment().put("HF_HUB_OFFLINE", "1");
+        pb.environment().put("TRANSFORMERS_OFFLINE", "1");
+        pb.redirectErrorStream(false);
+        Process p = pb.start();
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        java.io.InputStream is = p.getInputStream();
+        byte[] buf = new byte[8192]; int n;
+        while ((n = is.read(buf)) != -1) bo.write(buf, 0, n);
+        p.waitFor();
+        String all = new String(bo.toByteArray(), "UTF-8");
+        // 모델 로딩/삽입 로그가 섞일 수 있으므로 마지막 JSON 라인만 추출
+        String[] lines = all.split("\\r?\\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String ln = lines[i].trim();
+            if (ln.startsWith("{")) return ln;
+        }
+        return "{\"ok\":false,\"error\":\"no json output\"}";
+    }
+
+    // 우선 상주 서버 → 실패 시 CLI 폴백
+    String runKb(String[] cmd) throws Exception {
+        String r = runKbHttp(cmd);
+        if (r != null) return r;
+        return runKbCli(cmd);
+    }
+%>

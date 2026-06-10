@@ -1,0 +1,94 @@
+<%@ page contentType="application/json;charset=UTF-8" language="java" %>
+<%@ page import="java.io.*,java.util.*" %>
+<%!
+    String runMemory(String[] cmd) throws Exception {
+        java.util.List<String> full = new java.util.ArrayList<String>();
+        full.add("/home/cngone1/embed2/venv/bin/python");
+        full.add("/home/cngone1/embed2/memory_api.py");
+        for (String a : cmd) full.add(a);
+        ProcessBuilder pb = new ProcessBuilder(full);
+        pb.directory(new java.io.File("/home/cngone1/embed2"));
+        pb.redirectErrorStream(false);
+        Process p = pb.start();
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192]; int n;
+        java.io.InputStream is = p.getInputStream();
+        while ((n = is.read(buf)) != -1) bo.write(buf, 0, n);
+        p.waitFor();
+        String all = new String(bo.toByteArray(), "UTF-8");
+        String[] lines = all.split("\\r?\\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String ln = lines[i].trim();
+            if (ln.startsWith("{")) return ln;
+        }
+        return "{\"ok\":false,\"error\":\"no json output\"}";
+    }
+%>
+<%
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    response.setHeader("Cache-Control", "no-store");
+
+    // POST body 읽기
+    StringBuilder body = new StringBuilder();
+    BufferedReader br = request.getReader();
+    String line;
+    while ((line = br.readLine()) != null) body.append(line);
+
+    String action = request.getParameter("action");
+    if (action == null || action.isEmpty()) {
+        // POST body에서 action 파싱 (간단 추출)
+        String b = body.toString();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("\"action\"\\s*:\\s*\"([^\"]+)\"").matcher(b);
+        action = m.find() ? m.group(1) : "";
+    }
+
+    try {
+        String userId = request.getParameter("userId");
+        if (userId == null || userId.isEmpty()) userId = "guest";
+
+        String result;
+
+        if ("context".equals(action)) {
+            String query = request.getParameter("query");
+            if (query == null) query = "";
+            result = runMemory(new String[]{"context", userId, query});
+
+        } else if ("cache-check".equals(action)) {
+            String question = request.getParameter("question");
+            if (question == null) question = "";
+            result = runMemory(new String[]{"cache-check", userId, question});
+
+        } else if ("cache-save".equals(action)) {
+            // POST body JSON 파싱
+            String b = body.toString();
+            java.util.regex.Pattern qp = java.util.regex.Pattern
+                .compile("\"question\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            java.util.regex.Pattern ap = java.util.regex.Pattern
+                .compile("\"answer\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            java.util.regex.Matcher qm = qp.matcher(b);
+            java.util.regex.Matcher am = ap.matcher(b);
+            String question = qm.find() ? qm.group(1).replace("\\n","\n").replace("\\\"","\"") : "";
+            String answer   = am.find() ? am.group(1).replace("\\n","\n").replace("\\\"","\"") : "";
+            result = runMemory(new String[]{"cache-save", userId, question, answer});
+
+        } else if ("update".equals(action)) {
+            // POST body에서 messages JSON 추출
+            String b = body.toString();
+            java.util.regex.Matcher mm = java.util.regex.Pattern
+                .compile("\"messages\"\\s*:\\s*(\\[.*\\])", java.util.regex.Pattern.DOTALL)
+                .matcher(b);
+            String msgs = mm.find() ? mm.group(1) : "[]";
+            result = runMemory(new String[]{"update", userId, msgs});
+
+        } else {
+            result = "{\"ok\":false,\"error\":\"unknown action: " + action + "\"}";
+        }
+
+        out.print(result);
+    } catch (Exception e) {
+        response.setStatus(500);
+        out.print("{\"ok\":false,\"error\":\"" +
+            (e.getMessage()==null?"err":e.getMessage().replace("\"","'")) + "\"}");
+    }
+%>
