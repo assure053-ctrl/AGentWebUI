@@ -356,7 +356,7 @@ def _load_docs(collections: List[str]) -> List[Document]:
     try:
         with conn.cursor() as cur:
             cur.execute(f"""
-                SELECT e.document, e.cmetadata
+                SELECT e.document, e.cmetadata, c.name
                   FROM {EMBED_TABLE} e
                   JOIN {COLLECTION_TABLE} c ON e.collection_id = c.uuid
                  WHERE c.name = ANY(%s)
@@ -365,8 +365,11 @@ def _load_docs(collections: List[str]) -> List[Document]:
     finally:
         conn.close()
     docs = []
-    for document, meta in rows:
-        docs.append(Document(page_content=document or "", metadata=meta or {}))
+    for document, meta, coll_name in rows:
+        m = dict(meta) if meta else {}
+        if "collection_name" not in m:
+            m["collection_name"] = coll_name
+        docs.append(Document(page_content=document or "", metadata=m))
     return docs
 
 

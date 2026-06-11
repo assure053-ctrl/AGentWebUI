@@ -1,0 +1,17 @@
+# SearXNG 설정 — 로컬 API(JSON) 용
+# 실제 파일: searxng/settings.yml (gitignore 처리됨)
+# 아래 값을 채워서 settings.yml 로 복사하여 사용하세요.
+use_default_settings: true
+server:
+  secret_key: "YOUR_SECRET_KEY_HERE"  # 생성: python3 -c "import secrets; print(secrets.token_hex(32))"
+  bind_address: "0.0.0.0"
+  limiter: false          # 로컬 API 호출 차단(레이트리밋) 비활성화
+  image_proxy: false
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:                # JSON 출력 허용 (기본은 html만)
+    - html
+    - json
+ui:
+  default_locale: "ko"

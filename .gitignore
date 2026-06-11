@@ -10,6 +10,11 @@
 !/*.md
 !/requirements.txt
 
+# ─── searxng 설정 템플릿만 추적 (실제 settings.yml은 secret_key 포함 → 제외) ───
+!/searxng/
+/searxng/*
+!/searxng/*.example
+
 # ─── 웹앱(chat) 소스만 추적 (데이터/세션/비밀번호/로그/바이너리는 제외) ───
 !/tomcat/
 /tomcat/*

@@ -122,12 +122,22 @@
         if (files.length === 0) { list.innerHTML = '<div class="files-empty">아직 추가된 문서가 없습니다.</div>'; return; }
         list.innerHTML = '';
         files.forEach(function(f) {
+            var fileUrl = '/chat/api/kb/file?kb=' + encodeURIComponent(kbName) + '&file=' + encodeURIComponent(f.name);
             var item = document.createElement('div');
             item.className = 'file-item';
             item.innerHTML =
                 '<div class="file-ic">' + emojiForFile(f.name) + '</div>' +
-                '<div class="file-info"><div class="file-name">' + f.name + '</div>' +
-                '<div class="file-meta">' + f.chunks + '개 청크 · ' + (f.chars||0).toLocaleString() + '자 임베딩됨</div></div>' +
+                '<div class="file-info">' +
+                  '<div class="file-name"><a href="' + fileUrl + '" target="_blank" title="파일 열기" ' +
+                    'style="color:inherit;text-decoration:none;" ' +
+                    'onmouseover="this.style.color=\'#10b981\'" onmouseout="this.style.color=\'inherit\'">' +
+                    f.name + '</a></div>' +
+                  '<div class="file-meta">' + f.chunks + '개 청크 · ' + (f.chars||0).toLocaleString() + '자 임베딩됨</div>' +
+                '</div>' +
+                '<a href="' + fileUrl + '" target="_blank" title="파일 열기" style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#aaa;flex-shrink:0;text-decoration:none;" ' +
+                  'onmouseover="this.style.background=\'#f0fdf4\';this.style.color=\'#10b981\'" onmouseout="this.style.background=\'transparent\';this.style.color=\'#aaa\'">' +
+                  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>' +
+                '</a>' +
                 '<button class="file-del" title="삭제"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>';
             item.querySelector('.file-del').onclick = function(){ deleteFile(f.name); };
             list.appendChild(item);

@@ -718,14 +718,27 @@ async function loadUserList() {
             + '<thead><tr style="border-bottom:1px solid #e5e5e5;">'
             + '<th style="text-align:left;padding:8px 12px;color:#999;font-weight:500;">아이디</th>'
             + '<th style="text-align:left;padding:8px 12px;color:#999;font-weight:500;">표시 이름</th>'
+            + '<th style="padding:8px 12px;color:#999;font-weight:500;">등급</th>'
             + '<th style="padding:8px 12px;color:#999;font-weight:500;">비밀번호 변경</th>'
             + '<th style="padding:8px 12px;color:#999;font-weight:500;">삭제</th>'
             + '</tr></thead><tbody>';
         users.forEach(function(u) {
             var isAdminUser = (u.userId === 'admin');
+            var currentRole = u.role || (isAdminUser ? 'admin' : 'user');
+            var roleCell;
+            if (isAdminUser) {
+                roleCell = '<span class="badge-ok">관리자</span>';
+            } else {
+                roleCell = '<select class="setting-input" style="min-width:110px;height:32px;font-size:13px;" '
+                    + 'onchange="updateRole(\'' + escHtml(u.userId) + '\', this.value)">'
+                    + '<option value="user"' + (currentRole === 'user' ? ' selected' : '') + '>일반회원</option>'
+                    + '<option value="admin"' + (currentRole === 'admin' ? ' selected' : '') + '>관리자</option>'
+                    + '</select>';
+            }
             table += '<tr style="border-bottom:1px solid #f5f5f5;" id="urow-' + escHtml(u.userId) + '">'
-                + '<td style="padding:8px 12px;">' + escHtml(u.userId) + (isAdminUser ? ' <span class="badge-ok">관리자</span>' : '') + '</td>'
+                + '<td style="padding:8px 12px;">' + escHtml(u.userId) + '</td>'
                 + '<td style="padding:8px 12px;">' + escHtml(u.displayName) + '</td>'
+                + '<td style="padding:8px 12px;text-align:center;">' + roleCell + '</td>'
                 + '<td style="padding:8px 12px;text-align:center;">'
                 + '<button class="btn-action" onclick="promptChangePw(\'' + escHtml(u.userId) + '\')">변경</button>'
                 + '</td>'
@@ -773,6 +786,24 @@ async function deleteUser(userId) {
         if (data.ok) { showToast('[' + userId + '] 삭제 완료'); loadUserList(); }
         else alert('실패: ' + (data.error||''));
     } catch(e) { alert('오류: ' + e.message); }
+}
+
+async function updateRole(userId, newRole) {
+    try {
+        var res = await fetch('/chat/api/auth?action=update-role', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'userId=' + encodeURIComponent(userId) + '&role=' + encodeURIComponent(newRole)
+        });
+        var data = await res.json();
+        if (data.ok) {
+            var label = newRole === 'admin' ? '관리자' : '일반회원';
+            showToast('[' + userId + '] 등급이 ' + label + '(으)로 변경되었습니다.');
+        } else {
+            alert('실패: ' + (data.error||''));
+            loadUserList(); // 실패 시 원상복구
+        }
+    } catch(e) { alert('오류: ' + e.message); loadUserList(); }
 }
 
 async function addUser() {
